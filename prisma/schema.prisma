@@ -1,0 +1,251 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_DIRECT_URL")
+}
+
+// Users and Authentication
+model User {
+  id               String            @id @default(cuid())
+  email            String            @unique
+  username         String            @unique
+  passwordHash     String            @map("password_hash")
+  totalPoints      Int               @default(0) @map("total_points")
+  currentStreak    Int               @default(0) @map("current_streak")
+  longestStreak    Int               @default(0) @map("longest_streak")
+  discoveryPass    Boolean           @default(false) @map("discovery_pass")
+  stripeCustomerId String?           @map("stripe_customer_id")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  lastActive       DateTime          @default(now()) @map("last_active")
+
+  // Relations
+  quizAttempts     QuizAttempt[]
+  competitions     Competition[]     @relation("CompetitionWinner")
+  competitionEntries CompetitionEntry[]
+  achievements     Achievement[]
+  leaderboards     Leaderboard[]
+  createdQuizzes   Quiz[]           @relation("QuizCreator")
+  subscriptions    Subscription[]
+  wallet           Wallet?          // One-to-one wallet relationship
+
+  @@map("users")
+}
+
+// Secure Wallet Management
+model Wallet {
+  id           String   @id @default(cuid())
+  userId       String   @unique @map("user_id")
+  address      String   @unique
+  encryptedKey String   @map("encrypted_key")  // Encrypted private key
+  chainId      String   @default("torus-1") @map("chain_id")
+  balance      String   @default("0.0")
+  provider     String   @default("torus")     // torus, metamask, etc.
+  createdAt    DateTime @default(now()) @map("created_at")
+  lastUsed     DateTime @default(now()) @map("last_used")
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wallets")
+}
+
+// Artist Knowledge Base
+model Artist {
+  id            String         @id @default(cuid())
+  spotifyId     String?        @unique @map("spotify_id")
+  name          String
+  genres        String[]
+  popularity    Int?
+  imageUrl      String?        @map("image_url")
+  bioSummary    String?        @map("bio_summary")
+  verified      Boolean        @default(false)
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  // Relations
+  quizzes       Quiz[]
+  competitions  Competition[]
+  leaderboards  Leaderboard[]
+
+  @@map("artists")
+}
+
+// Comprehensive Quiz System
+model Quiz {
+  id           String        @id @default(cuid())
+  artistId     String        @map("artist_id")
+  title        String
+  category     String
+  difficulty   String
+  questions    Json
+  timeLimit    Int           @map("time_limit")
+  pointsValue  Int           @map("points_value")
+  createdById  String        @map("created_by")
+  active       Boolean       @default(true)
+  playCount    Int           @default(0) @map("play_count")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  artist       Artist        @relation(fields: [artistId], references: [id])
+  creator      User          @relation("QuizCreator", fields: [createdById], references: [id])
+  attempts     QuizAttempt[]
+  competitions Competition[]
+
+  @@map("quizzes")
+}
+
+// User Performance Tracking
+model QuizAttempt {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  quizId      String   @map("quiz_id")
+  score       Int
+  timeTaken   Int      @map("time_taken")
+  answers     Json
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id])
+  quiz        Quiz     @relation(fields: [quizId], references: [id])
+
+  @@index([userId, completedAt])
+  @@index([quizId, score])
+  @@map("quiz_attempts")
+}
+
+// Competition System
+model Competition {
+  id               String             @id @default(cuid())
+  title            String
+  description      String?
+  artistId         String?            @map("artist_id")
+  prizeDescription String             @map("prize_description")
+  prizeValue       Int                @map("prize_value")
+  entryCostPoints  Int                @map("entry_cost_points")
+  maxEntries       Int                @default(10) @map("max_entries")
+  startDate        DateTime           @map("start_date")
+  endDate          DateTime           @map("end_date")
+  winnerId         String?            @map("winner_id")
+  status           CompetitionStatus  @default(UPCOMING)
+  totalEntries     Int                @default(0) @map("total_entries")
+  quizId           String?            @map("quiz_id")
+  createdAt        DateTime           @default(now()) @map("created_at")
+
+  // Relations
+  artist           Artist?            @relation(fields: [artistId], references: [id])
+  winner           User?              @relation("CompetitionWinner", fields: [winnerId], references: [id])
+  quiz             Quiz?              @relation(fields: [quizId], references: [id])
+  prizes           Prize[]
+  entries          CompetitionEntry[]
+
+  @@map("competitions")
+}
+
+model CompetitionEntry {
+  id            String      @id @default(cuid())
+  userId        String      @map("user_id")
+  competitionId String      @map("competition_id")
+  score         Int?
+  rank          Int?
+  enteredAt     DateTime    @default(now()) @map("entered_at")
+
+  // Relations
+  user          User        @relation(fields: [userId], references: [id])
+  competition   Competition @relation(fields: [competitionId], references: [id])
+
+  @@unique([userId, competitionId])
+  @@map("competition_entries")
+}
+
+// Prize Management
+model Prize {
+  id            String      @id @default(cuid())
+  competitionId String      @map("competition_id")
+  type          String
+  title         String
+  description   String?
+  value         Int
+  imageUrl      String?     @map("image_url")
+  provider      String?
+  deliveryInfo  Json?       @map("delivery_info")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  competition   Competition @relation(fields: [competitionId], references: [id])
+
+  @@map("prizes")
+}
+
+// User Achievements
+model Achievement {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  type        String
+  title       String
+  description String?
+  iconUrl     String?  @map("icon_url")
+  earnedAt    DateTime @default(now()) @map("earned_at")
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, type])
+  @@map("achievements")
+}
+
+// Leaderboards
+model Leaderboard {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  artistId     String?  @map("artist_id")
+  category     String?
+  totalPoints  Int      @map("total_points")
+  quizCount    Int      @map("quiz_count")
+  averageScore Float    @map("average_score")
+  rankPosition Int?     @map("rank_position")
+  lastUpdated  DateTime @default(now()) @map("last_updated")
+
+  // Relations
+  user         User     @relation(fields: [userId], references: [id])
+  artist       Artist?  @relation(fields: [artistId], references: [id])
+
+  @@index([artistId, totalPoints])
+  @@index([category, totalPoints])
+  @@map("leaderboards")
+}
+
+// Subscription Management
+model Subscription {
+  id                 String             @id @default(cuid())
+  userId             String             @map("user_id")
+  stripeSubscriptionId String           @unique @map("stripe_subscription_id")
+  status             SubscriptionStatus
+  currentPeriodStart DateTime           @map("current_period_start")
+  currentPeriodEnd   DateTime           @map("current_period_end")
+  createdAt          DateTime           @default(now()) @map("created_at")
+
+  // Relations
+  user               User               @relation(fields: [userId], references: [id])
+
+  @@map("subscriptions")
+}
+
+enum CompetitionStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+  UNPAID
+}

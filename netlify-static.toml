@@ -1,0 +1,9 @@
+# Static Export Configuration - Test #2 (Fallback)
+[build]
+  command = "npm ci && npm run build"
+  publish = "out"
+
+[build.environment]
+  NODE_VERSION = "22.14.0"
+  NEXT_TELEMETRY_DISABLED = "1"
+  NEXT_EXPORT = "true"

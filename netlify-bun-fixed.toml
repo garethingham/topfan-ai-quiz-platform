@@ -1,0 +1,27 @@
+# Netlify Bun Fix Configuration
+# Forces older build image to avoid bun 1.2+ corepack issues
+
+[build]
+  # Use bun with specific version pinning
+  command = "bun install && bun run build"
+  publish = ".next"
+
+[build.environment]
+  # Node.js version from .nvmrc
+  NODE_VERSION = "22.14.0"
+  # Pin specific bun version to avoid corepack issues
+  BUN_VERSION = "1.1.45"
+  # Disable Next.js telemetry for faster builds
+  NEXT_TELEMETRY_DISABLED = "1"
+  # Skip environment validation during build
+  SKIP_ENV_VALIDATION = "true"
+  # Set production environment
+  NODE_ENV = "production"
+
+# Force older build image to avoid bun 1.2+ issues
+[context.production]
+  command = "bun install --frozen-lockfile && bun run build"
+
+# Alternative: Use older Ubuntu build image
+# Go to: Site Settings > Build & Deploy > Build image selection
+# Select: Ubuntu Focal 20.04
